@@ -6,6 +6,9 @@ import { LockIcon } from '../shared/icons'
 import { conferenceLogoUrl } from '../../lib/conferenceBadge'
 import { useStandings } from '../../hooks/useStandings'
 import { useConferences } from '../../hooks/useConferences'
+import { useBracket } from '../../hooks/useBracket'
+import { hasBracket } from '../../lib/bracket'
+import { PlayoffBracket } from './PlayoffBracket'
 import { useSettings } from '../../context/SettingsContext'
 import { useViewState } from '../../context/ViewStateContext'
 import { TeamDetailPanel } from '../shared/TeamDetailPanel'
@@ -228,6 +231,7 @@ export function StandingsScreen() {
   const { pushDetail } = useViewState()
   const year = seasonYearFromDate(new Date().toISOString())
   const { conferences, top25, pollName, note, isLoading } = useStandings(revealed)
+  const { bracket } = useBracket(year)
 
   useEffect(() => {
     writeSelectedConferences(selected)
@@ -277,6 +281,12 @@ export function StandingsScreen() {
 
       {note && <p className="standings__note">{note}</p>}
       {isLoading && <LoadingState label="Loading records…" />}
+
+      {/* Above the Top 25 on purpose: once the field is set, the bracket is
+          the thing the rankings were building towards, and the list below
+          is the longer answer. Nothing is drawn until the playoff games
+          appear in the postseason feed, which is most of the season. */}
+      {hasBracket(bracket) && <PlayoffBracket bracket={bracket} />}
 
       {top25.length > 0 && (
         <section className="standings__conference standings__conference--overall-only">
