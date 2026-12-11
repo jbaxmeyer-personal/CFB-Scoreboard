@@ -60,16 +60,28 @@
   box-sizing: border-box;
 }
 
-/* The line out of a card's right edge, and the one joining a pair into the
-   round that follows. Drawn from the card rather than as separate elements
-   so they cannot drift out of step with where the cards actually sit. */
-.bracket__round:not(:last-child) .bracket__game::after {
-  content: '';
+/* The lines joining one round to the next, drawn over the gap to the right
+   of a column. Their width must equal that gap — see CONNECTOR. */
+.bracket__links {
   position: absolute;
-  top: 50%;
+  top: 0;
+  bottom: 0;
   left: 100%;
-  width: 13px;
-  border-top: 1px solid var(--border-strong);
+  pointer-events: none;
+}
+
+.bracket__link-h,
+.bracket__link-v {
+  position: absolute;
+  background: var(--border-strong);
+}
+
+.bracket__link-h {
+  height: 1px;
+}
+
+.bracket__link-v {
+  width: 1px;
 }
 
 .bracket__slot {
@@ -77,13 +89,13 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
-/* The team that won reads as the one that carried on. */
+/* The same treatment a game card gives a winner, so the two screens agree
+   about what a result looks like. */
 .bracket__slot--won {
-  color: var(--text-primary);
-  font-weight: 600;
+  color: var(--accent-win);
 }
 
 .bracket__slot--tbd {
@@ -99,10 +111,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Weight and size copied from .game-card__team-name. At 400 this looked
+   like a different typeface from every other abbreviation in the app. */
 .bracket__team {
   flex: 1;
   min-width: 0;
   font-size: 13px;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

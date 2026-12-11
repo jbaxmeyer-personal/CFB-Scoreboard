@@ -11,6 +11,10 @@ import type { Game, Team } from '../../types/game'
 const CARD = 62
 const GAP = 14
 const STEP = CARD + GAP
+/** The space between two columns, where the connecting lines are drawn.
+ * Must equal the CSS column gap — there is a check on that, since a
+ * mismatch leaves the lines stopping short of the cards they join. */
+const CONNECTOR = 26
 
 /** Where a card sits in its column, counting from the top of the bracket.
  *
@@ -57,6 +61,54 @@ function SlotRow({ slot }: { slot: Slot }) {
       <TeamLogo team={slot.team} size={18} />
       <span className="bracket__team">{slot.team.abbreviation}</span>
       <span className="bracket__score ticker">{slot.score ?? ''}</span>
+    </div>
+  )
+}
+
+/**
+ * The lines joining one round to the next.
+ *
+ * Drawn from the feeding round's own column, over the gap to its right,
+ * from the same constants that place the cards — so a line cannot end up
+ * somewhere a card isn't.
+ *
+ * Two shapes. The first round and the quarterfinals run one to one, so
+ * each is a single straight line. Everywhere else two cards feed one, so
+ * the pair needs a bracket: out of each card, a vertical joining them,
+ * and one line on into the round that follows. The vertical is the bit
+ * that makes it read as a bracket rather than a column of boxes.
+ */
+function Connectors({ round, count, nextCount }: { round: BracketRound; count: number; nextCount: number }) {
+  if (count === 0 || nextCount === 0) return null
+  const centre = (index: number): number => topFor(round, index) + CARD / 2
+  const half = CONNECTOR / 2
+
+  // One to one: straight across.
+  if (count === nextCount) {
+    return (
+      <div className="bracket__links" style={{ width: `${CONNECTOR}px` }}>
+        {Array.from({ length: count }, (_, i) => (
+          <span key={i} className="bracket__link-h" style={{ top: `${centre(i)}px`, left: 0, width: `${CONNECTOR}px` }} />
+        ))}
+      </div>
+    )
+  }
+
+  // Two into one.
+  return (
+    <div className="bracket__links" style={{ width: `${CONNECTOR}px` }}>
+      {Array.from({ length: nextCount }, (_, j) => {
+        const a = centre(j * 2)
+        const b = centre(j * 2 + 1)
+        return (
+          <span key={j}>
+            <span className="bracket__link-h" style={{ top: `${a}px`, left: 0, width: `${half}px` }} />
+            <span className="bracket__link-h" style={{ top: `${b}px`, left: 0, width: `${half}px` }} />
+            <span className="bracket__link-v" style={{ top: `${a}px`, height: `${b - a}px`, left: `${half}px` }} />
+            <span className="bracket__link-h" style={{ top: `${(a + b) / 2}px`, left: `${half}px`, width: `${half}px` }} />
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -182,6 +234,11 @@ export function PlayoffBracket({ bracket }: { bracket: Bracket }) {
                     home={slotFor(game, 'home')}
                   />
                 ))}
+                <Connectors
+                  round={round}
+                  count={bracket[round].length}
+                  nextCount={rounds[rounds.indexOf(round) + 1] ? bracket[rounds[rounds.indexOf(round) + 1]].length : 0}
+                />
               </div>
             </div>
           ))}
