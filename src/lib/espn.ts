@@ -25,6 +25,7 @@ import type {
   EspnTeamStatisticsResponse,
 } from '../types/espn'
 import { isScheduleMidnight, middayOnScheduleDay } from './timezone'
+import { playoffRoundFromNotes } from './playoffRound'
 import type { FieldSituation, Game, GameBoxScore, GamePlay, GameState, PlayerStatCategory, StatLeader, Team, TeamStatLine } from '../types/game'
 
 export const FBS_GROUP = 80
@@ -279,6 +280,9 @@ export function normalizeEvent(event: EspnEvent): Game | null {
         }
       : undefined
 
+  // Postseason only, and undefined for everything else — see playoffRound.
+  const playoffRound = playoffRoundFromNotes(competition.notes)
+
   // ESPN's own flag first; the midnight-Eastern placeholder behind it, for
   // a payload that doesn't carry the flag.
   const timeTBD = competition.timeValid === false || isScheduleMidnight(event.date)
@@ -305,6 +309,7 @@ export function normalizeEvent(event: EspnEvent): Game | null {
     possession,
     broadcasts,
     situation,
+    playoffRound,
   }
 }
 

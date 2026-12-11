@@ -95,6 +95,44 @@ body {
   padding-top: env(safe-area-inset-top);
 }
 
+/* An opaque bar across the very top edge, which exists only to stop iOS
+   blurring the top of the app.
+ *
+ * iOS 26 draws a "scroll edge effect" over the top of a web view — a
+ * Liquid Glass blur fading roughly 40pt down — and applies it to every
+ * standalone web app. It is not ours and there is no supported way off:
+ * no meta tag, no CSS property, nothing in WebKit's public API. What is
+ * reported to work, from people reading WebKit's own source, is that the
+ * effect is skipped when a fixed or sticky full-width box sits at the top
+ * edge painting one solid colour — WebKit takes that colour instead of
+ * blurring what is behind it.
+ *
+ * So this is a bar in the tab bar's colour, exactly as tall as the status
+ * bar inset. The cost is the look: the body's gradient used to show
+ * through behind the clock and the Dynamic Island, and now that strip is
+ * flat. That was the trade accepted when this went in.
+ *
+ * In a browser tab the inset is 0, so the bar has no height and nothing
+ * changes — the effect only exists standalone anyway.
+ *
+ * `pointer-events: none` because it covers the status bar area, which is
+ * where iOS puts its own tap-to-scroll-to-top target.
+ *
+ * This leans on undocumented behaviour and Apple can change it in a point
+ * release. If the blur comes back, this bar is the first thing to re-check
+ * rather than the last. */
+#root::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg-chrome);
+  pointer-events: none;
+  z-index: 1;
+}
+
 /* The content area: the scrolling list, and the game detail layer that
    covers it. Positioned, so the detail can be laid over the list without
    reaching past the tab bar below. */

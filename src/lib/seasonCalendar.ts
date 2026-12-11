@@ -161,6 +161,20 @@ function splitWeekZero(weeks: SeasonWeek[]): SeasonWeek[] {
   ]
 }
 
+/**
+ * Season types that are not part of the season.
+ *
+ * ESPN's calendar ends with an "Off Season" section holding a single
+ * "All-Star" week — the four days after the national championship, for
+ * the Senior Bowl and the like. It is not college football's season and
+ * it was showing up as a tab at the end of the strip.
+ *
+ * Matched on the section rather than the week's own label, since the
+ * label is whatever all-star game ESPN has that year while the section is
+ * the thing that says it is out of season.
+ */
+const SKIPPED_SECTIONS = /off\s*season/i
+
 /** The weeks under each season type, in order. Only entries with both a
  * start and an end are weeks; anything else is not something to navigate. */
 function collectWeeks(calendar: unknown): SeasonWeek[] {
@@ -168,6 +182,7 @@ function collectWeeks(calendar: unknown): SeasonWeek[] {
   for (const section of Array.isArray(calendar) ? calendar : []) {
     const record = (section ?? {}) as Record<string, unknown>
     const sectionLabel = typeof record.label === 'string' ? record.label : ''
+    if (SKIPPED_SECTIONS.test(sectionLabel)) continue
     for (const entry of Array.isArray(record.entries) ? record.entries : []) {
       const week = (entry ?? {}) as Record<string, unknown>
       const start = utcDateKey(week.startDate)

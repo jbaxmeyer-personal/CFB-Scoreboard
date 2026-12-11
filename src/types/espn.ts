@@ -125,9 +125,19 @@ export interface EspnSituation {
   downDistanceText?: string
 }
 
+export interface EspnCompetitionNote {
+  /** "College Football Playoff Quarterfinal at the Vrbo Fiesta Bowl" — how
+   * a postseason game says which round it is. The only place the feed says
+   * so: nothing else on the event distinguishes a playoff game from the
+   * Boca Raton Bowl. */
+  headline?: string
+  type?: string
+}
+
 export interface EspnCompetition {
   id: string
   date: string
+  notes?: EspnCompetitionNote[]
   competitors: EspnCompetitor[]
   status: EspnStatus
   broadcasts?: EspnBroadcast[]

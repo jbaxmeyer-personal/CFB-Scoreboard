@@ -1,0 +1,115 @@
+/* The bracket scrolls sideways: twelve teams across four rounds do not fit
+   at phone width, and squeezing them to fit would cost the logos and the
+   scores. Contained so the swipe doesn't drag the page with it. */
+.bracket__scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 12px 10px;
+}
+
+.bracket__columns {
+  display: flex;
+  align-items: flex-start;
+  /* The gap is where the connecting lines are drawn. */
+  gap: 26px;
+  width: max-content;
+}
+
+.bracket__round {
+  display: flex;
+  flex-direction: column;
+  width: 132px;
+  flex: none;
+}
+
+.bracket__round-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: 8px;
+  white-space: nowrap;
+}
+
+/* Cards are positioned rather than stacked, so a semifinal can sit exactly
+   between the two quarterfinals that feed it — see topFor. Its height is
+   set alongside those positions rather than here, because the two have to
+   agree: sizing the column instead left the body a label short and clipped
+   the last first-round game off the bottom. */
+.bracket__round-body {
+  position: relative;
+  flex: none;
+}
+
+.bracket__game {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 62px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
+  box-sizing: border-box;
+}
+
+/* The line out of a card's right edge, and the one joining a pair into the
+   round that follows. Drawn from the card rather than as separate elements
+   so they cannot drift out of step with where the cards actually sit. */
+.bracket__round:not(:last-child) .bracket__game::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 13px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.bracket__slot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+/* The team that won reads as the one that carried on. */
+.bracket__slot--won {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.bracket__slot--tbd {
+  color: var(--text-tertiary);
+}
+
+.bracket__seed {
+  width: 14px;
+  flex: none;
+  text-align: right;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.bracket__team {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bracket__score {
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
