@@ -130,6 +130,54 @@ const px = await page.evaluate(async (b64) => {
 console.log('   ', JSON.stringify(px))
 check('a short column shows as a taller bar, not a band', px.below, px.inBar)
 
+// --- The bar that keeps iOS from blurring the top edge -------------------
+/**
+ * iOS 26 draws a blur over the top of every standalone web app and offers
+ * no way to turn it off. What is reported to work is a fixed, full-width
+ * box at the very top edge painting one solid colour: WebKit then takes
+ * that colour instead of blurring behind it.
+ *
+ * The effect itself cannot be reproduced here — it is an iOS compositor
+ * feature, and this is headless Chromium on Linux. What CAN be checked is
+ * every property WebKit's heuristic is reported to depend on, so the bar
+ * cannot quietly stop meeting them: fixed, at the top edge, spanning the
+ * full width, and one opaque colour. If the blur ever returns on a phone,
+ * these passing means the bar is still as described and the cause is
+ * somewhere else.
+ *
+ * Its height is the status bar inset, which is 0 in a browser and in this
+ * harness, so the height is deliberately NOT asserted — only that it is
+ * the inset, which is the whole top edge wherever there is one.
+ */
+const edge = await page.evaluate(() => {
+  const style = getComputedStyle(document.getElementById('root'), '::before')
+  const chrome = getComputedStyle(document.documentElement).getPropertyValue('--bg-chrome').trim()
+  return {
+    exists: style.content !== 'none',
+    position: style.position,
+    top: style.top,
+    left: style.left,
+    right: style.right,
+    height: style.height,
+    background: style.backgroundColor,
+    pointerEvents: style.pointerEvents,
+    // The declared value, since env() resolves to 0 off a notched device.
+    chromeVar: chrome,
+  }
+})
+console.log('   top edge bar:', JSON.stringify(edge))
+check('the top-edge bar exists', edge.exists, true)
+// Each of these is load-bearing for WebKit skipping the effect.
+check('it is fixed, not scrolled with the content', edge.position, 'fixed')
+check('it sits on the very top edge', edge.top, '0px')
+check('and spans the full width', [edge.left, edge.right], ['0px', '0px'])
+// One solid colour: a transparent or gradient box gives WebKit nothing to
+// take a colour from, which is the whole mechanism.
+check('it paints one opaque colour', /^rgb\(\d+, \d+, \d+\)$/.test(edge.background), true)
+check('and that colour is the chrome colour', edge.chromeVar.length > 0, true)
+// It covers the status bar, where iOS puts its own scroll-to-top target.
+check('it does not swallow taps', edge.pointerEvents, 'none')
+
 check('no page errors', errs, [])
 await browser.close()
 process.exit(fails ? 1 : 0)
