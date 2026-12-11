@@ -31,6 +31,17 @@ import { resolveZone } from '../../lib/timezone'
  * week has three or four days with games in it, and showing them stacked
  * means the whole week is one scroll instead of three taps.
  */
+/** ESPN's own labels for the two postseason weeks. Matched loosely, since
+ * they are the feed's words rather than ours — anything else (a regular
+ * season week) keeps every game in its range. */
+function isPlayoffWeek(label: string): boolean {
+  return /^\s*cfp\s*$|college football playoff/i.test(label)
+}
+
+function isBowlsWeek(label: string): boolean {
+  return /^\s*bowls?\s*$/i.test(label)
+}
+
 export function ScoreboardWeeks() {
   const { settings, isFavoriteTeam } = useSettings()
   const {
@@ -73,7 +84,21 @@ export function ScoreboardWeeks() {
   // Wednesday game shouldn't carry an empty Wednesday heading.
   const daysInWeek = useMemo(() => {
     if (!activeWeek) return []
-    return grouped.filter((d) => d.dateKey >= activeWeek.start && d.dateKey <= activeWeek.end && d.games.length > 0)
+    const inWeek = grouped.filter((d) => d.dateKey >= activeWeek.start && d.dateKey <= activeWeek.end)
+    // Bowls and CFP cannot be told apart by date: ESPN's own calendar runs
+    // "Bowls" from 13 December to 28 January and "CFP" from the 18th to
+    // the same day, so the ranges overlap almost entirely. Every playoff
+    // game is inside the Bowls range and every late bowl is inside the CFP
+    // range, which is why each tab was showing the other's games. What
+    // separates them is what the game IS, so that is what is used.
+    const belongs = (game: { playoffRound?: unknown }): boolean => {
+      if (isPlayoffWeek(activeWeek.label)) return game.playoffRound !== undefined
+      if (isBowlsWeek(activeWeek.label)) return game.playoffRound === undefined
+      return true
+    }
+    return inWeek
+      .map((d) => ({ ...d, games: d.games.filter(belongs) }))
+      .filter((d) => d.games.length > 0)
   }, [grouped, activeWeek])
 
   const everyGame = useMemo(() => daysInWeek.flatMap((d) => d.games), [daysInWeek])

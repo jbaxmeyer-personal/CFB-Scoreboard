@@ -1,3 +1,5 @@
+import type { PlayoffRound } from '../lib/playoffRound'
+
 // Normalized domain types the UI actually renders. Keeping these separate
 // from the raw ESPN response means the rest of the app (and a future
 // native port) never has to know ESPN's response shape directly.
@@ -192,4 +194,11 @@ export interface Game {
   possession?: 'home' | 'away'
   broadcasts: string[]
   situation?: FieldSituation
+  /** Which playoff round this is, for a postseason game that is one.
+   *
+   * ESPN's calendar cannot separate the playoff from the bowls — its
+   * "Bowls" and "CFP" ranges overlap almost entirely — so the week tabs
+   * read this instead of the date. Undefined for every regular-season
+   * game and every ordinary bowl. */
+  playoffRound?: PlayoffRound
 }

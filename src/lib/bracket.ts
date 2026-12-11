@@ -27,10 +27,11 @@
  * bowls, because the bowls rotate every year and the seeding does not.
  */
 import type { EspnCompetitor, EspnScoreboardResponse } from '../types/espn'
+import { playoffRoundFromNotes, type PlayoffRound } from './playoffRound'
 import type { Game } from '../types/game'
 import { normalizeScoreboard } from './espn'
 
-export type BracketRound = 'first' | 'quarterfinal' | 'semifinal' | 'championship'
+export type BracketRound = PlayoffRound
 
 export interface BracketGame {
   id: string
@@ -56,24 +57,6 @@ export const EMPTY_BRACKET: Bracket = { first: [], quarterfinal: [], semifinal: 
 /** ESPN's placeholder for "nobody has reached this slot". A real seed in a
  * twelve-team field is 1-12, so anything above that is not a seed. */
 const MAX_SEED = 12
-
-/**
- * Which round a note's headline describes.
- *
- * Matched on the words rather than the whole string, because the bowl
- * sponsor is in there and changes — "Quarterfinal at the Vrbo Fiesta Bowl"
- * this season, something else the next. Checked longest-first so
- * "Semifinal" is not caught by a looser pattern.
- */
-function roundFrom(headline: string | undefined): BracketRound | undefined {
-  const text = (headline ?? '').toLowerCase()
-  if (!text.includes('playoff') && !text.includes('national championship')) return undefined
-  if (text.includes('national championship')) return 'championship'
-  if (text.includes('semifinal')) return 'semifinal'
-  if (text.includes('quarterfinal')) return 'quarterfinal'
-  if (text.includes('first round')) return 'first'
-  return undefined
-}
 
 function seedOf(competitor: EspnCompetitor | undefined): number | undefined {
   const seed = competitor?.curatedRank?.current
@@ -121,7 +104,7 @@ export function bracketFrom(response: EspnScoreboardResponse | undefined): Brack
   for (const event of events) {
     const competition = event.competitions?.[0]
     if (!competition) continue
-    const round = competition.notes?.map((n) => roundFrom(n.headline)).find((r) => r !== undefined)
+    const round = playoffRoundFromNotes(competition.notes)
     if (!round) continue
     const game = games.get(event.id)
     if (!game) continue
