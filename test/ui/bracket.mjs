@@ -108,6 +108,22 @@ const readBracket = () =>
         })),
       ),
       scrolls: getComputedStyle(root.querySelector('.bracket__scroll')).overflowX,
+      // The connecting lines, and the gap they have to span. A line that
+      // stops short of the next card is the thing this catches.
+      links: [...root.querySelectorAll('.bracket__round')].map((col) => ({
+        h: col.querySelectorAll('.bracket__link-h').length,
+        v: col.querySelectorAll('.bracket__link-v').length,
+      })),
+      columnGap: parseFloat(getComputedStyle(root.querySelector('.bracket__columns')).columnGap),
+      linkSpan: (() => {
+        const box = root.querySelector('.bracket__links')
+        return box ? Math.round(box.getBoundingClientRect().width) : 0
+      })(),
+      // Typography, which has to match a game card's rather than drift.
+      team: (() => {
+        const s = getComputedStyle(root.querySelector('.bracket__team'))
+        return { family: s.fontFamily.split(',')[0].replace(/['"]/g, ''), size: s.fontSize, weight: s.fontWeight }
+      })(),
       // Does every card fit inside the bracket, or is one clipped off the
       // bottom? The first round has the lowest card, and sizing the column
       // rather than the card area once cut it off by the label's height.
@@ -163,6 +179,48 @@ check('and the final is centred on the semifinals', b.games[3][0].top, Math.roun
 check('the bracket scrolls horizontally', b.scrolls, 'auto')
 check('and is wider than the screen', b.wider, true)
 check('no game is clipped off the bottom', b.clipped, 0)
+
+// --- The lines that make it a bracket -------------------------------------
+// First round to quarterfinals is one to one: four straight lines, no
+// verticals. Each two-into-one join is three horizontals — one out of
+// each card and one on into the next — plus the vertical between them.
+check('each round is joined to the next', b.links.map((l) => [l.h, l.v]), [[4, 0], [6, 2], [3, 1], [0, 0]])
+// A line has to reach the next column, not stop halfway across the gap.
+check('the lines span the whole gap', b.linkSpan, b.columnGap)
+
+// Counting lines only says they exist. This says they are in the right
+// place: every vertical runs between the middles of the two cards it
+// joins, and meets the middle of the card it feeds.
+const geometry = await page.evaluate(() => {
+  const mid = (el) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2) }
+  const cols = [...document.querySelectorAll('.bracket__round')]
+  const out = []
+  for (let c = 0; c < cols.length - 1; c += 1) {
+    const from = [...cols[c].querySelectorAll('.bracket__game')].map(mid)
+    const to = [...cols[c + 1].querySelectorAll('.bracket__game')].map(mid)
+    for (const v of cols[c].querySelectorAll('.bracket__link-v')) {
+      const r = v.getBoundingClientRect()
+      out.push({
+        // Does it start and end on the two cards it is drawn between?
+        endsOnCards: from.includes(Math.round(r.top)) && from.includes(Math.round(r.bottom)),
+        // Is its midpoint the card in the next round it feeds?
+        meetsNext: to.includes(Math.round(r.top + r.height / 2)),
+      })
+    }
+  }
+  return out
+})
+console.log('   verticals:', JSON.stringify(geometry))
+check('every vertical runs between the two cards it joins', geometry.filter((g) => !g.endsOnCards).length, 0)
+check('and meets the card it feeds', geometry.filter((g) => !g.meetsNext).length, 0)
+check('there are three of them', geometry.length, 3)
+
+// --- Typography matches the rest of the app -------------------------------
+// At weight 400 on a dimmed colour this read as a different typeface from
+// every other team abbreviation in the app.
+check('team names use the app font', b.team.family, 'Inter')
+check('at the same size a game card uses', b.team.size, '13px')
+check('and the same weight', b.team.weight, '600')
 
 // --- Results --------------------------------------------------------------
 const byu = b.games[0][0]
