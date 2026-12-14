@@ -1976,10 +1976,55 @@ export function describeRankSource(response: EspnCoreStatisticsResponse | undefi
  * venue — so normalizeEvent handles them unchanged rather than needing a
  * second parser that could drift from the first.
  */
-export async function fetchTeamSchedule(teamId: string, year: number): Promise<EspnTeamScheduleResponse> {
-  const res = await fetch(`${TEAMS_URL}/${teamId}/schedule?season=${year}`, { signal: timeoutSignal() })
+export const REGULAR_SEASON = 2
+export const POSTSEASON = 3
+
+async function fetchScheduleSeason(teamId: string, year: number, seasonType: number): Promise<EspnTeamScheduleResponse> {
+  const url = `${TEAMS_URL}/${teamId}/schedule?season=${year}&seasontype=${seasonType}`
+  const res = await fetch(url, { signal: timeoutSignal() })
   if (!res.ok) throw new Error(`ESPN team schedule request failed: ${res.status}`)
   return res.json() as Promise<EspnTeamScheduleResponse>
+}
+
+/**
+ * Both halves of a team's season, merged.
+ *
+ * Asked without a `seasontype`, this endpoint serves *whichever one is
+ * current* — so from bowl week onwards a team's page showed one row, its
+ * playoff game, and nothing else. Twelve games of schedule disappeared, and
+ * with them every box score the player-stat totals are added up from, which
+ * is why a team with a full season behind it read "No games played yet."
+ * The reverse was true all season too, quietly: a finished season's bowl and
+ * playoff games were never in the regular-season payload, so they were
+ * missing from every past team page.
+ *
+ * Conference championships need no third request — ESPN files them in the
+ * regular season, as week 15.
+ */
+export function mergeTeamSchedules(
+  regular: EspnTeamScheduleResponse,
+  postseason: EspnTeamScheduleResponse | undefined,
+): EspnTeamScheduleResponse {
+  const events = [...(regular.events ?? [])]
+  const seen = new Set(events.map((event) => event.id))
+  for (const event of postseason?.events ?? []) {
+    if (seen.has(event.id)) continue
+    seen.add(event.id)
+    events.push(event)
+  }
+  return { ...regular, events }
+}
+
+export async function fetchTeamSchedule(teamId: string, year: number): Promise<EspnTeamScheduleResponse> {
+  const [regular, postseason] = await Promise.all([
+    fetchScheduleSeason(teamId, year, REGULAR_SEASON),
+    // The regular season is the spine of the page: lose it and there is
+    // nothing to show, so that failure is the query's. A postseason request
+    // that fails costs at most a bowl row, and failing the whole schedule
+    // over it would be the bug above all over again in the other direction.
+    fetchScheduleSeason(teamId, year, POSTSEASON).catch(() => undefined),
+  ])
+  return mergeTeamSchedules(regular, postseason)
 }
 
 /**
