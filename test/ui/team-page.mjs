@@ -82,6 +82,18 @@ const schedules = {
   },
 }
 
+/** The postseason half of the same endpoint, which ESPN serves only when it
+ * is asked for by season type. Indiana have a playoff game here; Nebraska do
+ * not, which is the empty payload a team's page also has to survive. */
+const postseason = {
+  84: {
+    team: { ...team('IU'), record: { items: [{ type: 'total', displayValue: '8-1' }] } },
+    requestedSeason: { year: 2026, type: 3 },
+    events: [upcoming('g9', 'IU', 'TBD', `${iso(21)}T17:00Z`)],
+  },
+  158: { team: team('NEB'), requestedSeason: { year: 2026, type: 3 }, events: [] },
+}
+
 // Current records for every team, the way the Standings screen reads them.
 // ESPN sends no record on a schedule row for a game not yet played, so this
 // is where those rows get one.
@@ -117,7 +129,16 @@ page.on('pageerror', (e) => errs.push(e.message))
 await page.route('**/site.api.espn.com/**', (r) => {
   const url = r.request().url()
   const schedule = /\/teams\/(\d+)\/schedule/.exec(url)
-  if (schedule) return r.fulfill({ json: schedules[schedule[1]] ?? { events: [] } })
+  if (schedule) {
+    // Asked without a `seasontype`, the real endpoint serves whichever one
+    // is current — the postseason, from bowl week on. Defaulting to that
+    // here is what makes this fixture able to fail: a page that does not
+    // name the season type it wants gets one playoff game and no season,
+    // exactly as it did on a phone in December.
+    const type = new URL(url).searchParams.get('seasontype') ?? '3'
+    const source = type === '3' ? postseason : schedules
+    return r.fulfill({ json: source[schedule[1]] ?? { events: [] } })
+  }
   if (url.includes('/statistics')) return r.fulfill({ json: { requestedSeason: { year: 2026, type: 2 }, results: { stats: { categories: [] } } } })
   if (url.includes('/summary?')) return r.fulfill({ json: { header: { competitions: [{ playByPlaySource: 'none' }] }, boxscore: {} } })
   if (url.includes('/standings')) return r.fulfill({ json: standings })
@@ -178,7 +199,9 @@ check('its own record is in the header', iu.record, '8-1')
 // Both current: Nebraska 5-4, not the 5-1 the October game's payload
 // carries, and Purdue 4-5 on a game not yet played. The schedule's own
 // records are each opponent's record as of that game — never shown.
-check('every opponent carries its record now', iu.rows.map((r) => [r.opponent, r.record]), [['NEB', '5-4'], ['PUR', '4-5']])
+// The playoff opponent is still TBD, so there is no record to show on that
+// row and nothing to look it up by.
+check('every opponent carries its record now', iu.rows.map((r) => [r.opponent, r.record]), [['NEB', '5-4'], ['PUR', '4-5'], ['TBD', null]])
 check('and nothing reports a missing column', iu.hint, [])
 // The precise thing that was wrong: the schedule payload says Nebraska
 // were 5-1 at the time of that game, and that number must not be on this
@@ -190,6 +213,29 @@ const asOf = await page.evaluate(() => {
   return [...section.querySelectorAll('.team-page__game-record')].map((r) => r.textContent.trim())
 })
 check('no row shows the record as of its game', asOf.includes('5-1'), false)
+
+// Both halves of the season on one page. Through December the schedule
+// endpoint answers an unqualified request with the postseason alone, which
+// left a team with a full season behind it showing one row — its playoff
+// game — and "No games played yet." under the player stats, because those
+// totals are summed from the box scores of the games in this schedule.
+const season = await page.evaluate(() => {
+  const section = [...document.querySelectorAll('.team-page__section')].find((s) =>
+    s.querySelector('.team-page__title')?.textContent.includes('Schedule'),
+  )
+  const stats = [...document.querySelectorAll('.team-page__section')].find((s) =>
+    s.querySelector('.team-page__title')?.textContent.includes('Player Stats'),
+  )
+  return {
+    opponents: [...section.querySelectorAll('.team-page__game')].map((r) =>
+      r.querySelector('.team-page__game-opponent')?.textContent.trim(),
+    ),
+    statsHint: [...(stats?.querySelectorAll('.team-page__hint') ?? [])].map((h) => h.textContent.trim()),
+  }
+})
+console.log('   season:', JSON.stringify(season))
+check('the regular season is on the page beside the playoff game', season.opponents, ['NEB', 'PUR', 'TBD'])
+check('and the stats do not claim the season never happened', season.statsHint.includes('No games played yet.'), false)
 
 // Tap the played game on the schedule, then the other team in it — the
 // second path from the report, which arrived at a page with no record.
@@ -276,7 +322,7 @@ await openTeam('IU')
 const guarded = await readTeamPage()
 console.log('   Indiana, protected:', JSON.stringify({ record: guarded.record, rows: guarded.rows }))
 check('a protected team shows no record in its header', guarded.record, null)
-check('and no opponent records either', guarded.rows.map((r) => r.record), [null, null])
+check('and no opponent records either', guarded.rows.map((r) => r.record), [null, null, null])
 
 // In-page click: the panel's footer overlays the button's position, and
 // Playwright's hit-testing refuses a click it thinks something else would
@@ -285,7 +331,7 @@ await page.evaluate(() => document.querySelector('.team-page__reveal').click())
 await page.waitForTimeout(400)
 const revealed = await readTeamPage()
 check('revealing shows the record', revealed.record, '8-1')
-check('and the opponents with it', revealed.rows.map((r) => r.record), ['5-4', '4-5'])
+check('and the opponents with it', revealed.rows.map((r) => r.record), ['5-4', '4-5', null])
 
 // A protected game's crests stay empty. Filling an upcoming game's
 // records from the standings feed is a new way into the gap the sanitizer
