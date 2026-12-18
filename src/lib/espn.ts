@@ -1177,7 +1177,8 @@ export function normalizePlays(response: EspnSummaryResponse): GamePlay[] {
   const collect = (drive: EspnDrive | undefined): EspnPlay[] => {
     const plays = drive?.plays ?? []
     if (drive?.team) for (const play of plays) driveTeamByPlay.set(play, drive.team)
-    return plays
+    // Sorted inside the drive, and only inside it — see below.
+    return sortPlaysChronologically(plays)
   }
 
   const previousPlays = (response.drives?.previous ?? []).flatMap(collect)
@@ -1191,10 +1192,27 @@ export function normalizePlays(response: EspnSummaryResponse): GamePlay[] {
   // are play objects like the ones inside drives, and everything below is
   // optional-chained, so a response without it just yields [] as before.
   const usingScoringPlaysOnly = fromDrives.length === 0 && (response.scoringPlays?.length ?? 0) > 0
-  const chronological = sortPlaysChronologically(usingScoringPlaysOnly ? [...(response.scoringPlays ?? [])] : fromDrives)
+
+  // The drives are the spine, and they are not sorted against each other.
+  //
+  // ESPN stamps a live drive's plays with the clock the drive *began* on
+  // and backfills the real times later. Caught in Cincinnati at Alabama:
+  // five plays of an Alabama drive all carried Q1 3:20, while the
+  // Cincinnati punt that handed them the ball — the play immediately
+  // before — carried 3:10. Sorted as one list by clock, 3:20 is earlier
+  // than 3:10, so the whole drive sank below the punt that started it and
+  // the feed read as if Alabama had been driving before they had the ball.
+  //
+  // A drive already knows what the clock here does not. ESPN publishes
+  // them in the order they were played, with each one's plays in the order
+  // they happened, so that order is kept as it arrives and the sort above
+  // settles only the plays within a single drive — which is every case it
+  // was written for. The scoring-plays fallback has no drives to go on, so
+  // it is still sorted as one list.
+  const ordered = usingScoringPlaysOnly ? sortPlaysChronologically([...(response.scoringPlays ?? [])]) : fromDrives
 
   const seen = new Set<string>()
-  const deduped = chronological.filter((p) => {
+  const deduped = ordered.filter((p) => {
     // ESPN's own play id first. Confirmed live that the in-progress drive
     // arrives twice — as `drives.current` and as the last entry of
     // `drives.previous`, same drive id — so every one of its plays is in
