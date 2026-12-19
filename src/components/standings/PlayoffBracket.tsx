@@ -242,10 +242,15 @@ export function PlayoffBracket({ bracket }: { bracket: Bracket }) {
     // caught.
     const won =
       !entry?.isProtected && game.state === 'post' && score !== undefined && other !== undefined && score > other
+    // ESPN sends "0" for both sides of every game that has not kicked
+    // off, so a scheduled quarterfinal arrived with a real zero rather
+    // than nothing and the bracket printed it. Eight cards reading 0 — 0
+    // left no way to see which game was actually being played.
+    const started = game.state !== 'pre'
     return {
       team,
       seed,
-      score: entry?.isProtected ? undefined : score,
+      score: entry?.isProtected || !started ? undefined : score,
       won,
       // A placeholder slot has no team to name either: ESPN sends "TBD".
       masked: masked.get(bracketGame.round)?.has(team.id) ?? false,
