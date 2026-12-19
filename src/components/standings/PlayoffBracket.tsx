@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import './PlayoffBracket.css'
 import { TeamLogo } from '../shared/TeamLogo'
 import { useSpoilerSafeGames } from '../../hooks/useSpoilerSafeGames'
+import { useViewState } from '../../context/ViewStateContext'
 import type { Bracket, BracketGame, BracketRound } from '../../lib/bracket'
 import type { Game, Team } from '../../types/game'
 
@@ -113,12 +114,47 @@ function Connectors({ round, count, nextCount }: { round: BracketRound; count: n
   )
 }
 
-function Matchup({ away, home, round, index }: { away: Slot; home: Slot; round: BracketRound; index: number }) {
-  return (
-    <div className="bracket__game" style={{ top: `${topFor(round, index)}px` }}>
+/**
+ * One card. A button when the game behind it can be opened, a plain box
+ * when it cannot — see `canOpen` below for which is which.
+ */
+function Matchup({
+  away,
+  home,
+  round,
+  index,
+  onOpen,
+}: {
+  away: Slot
+  home: Slot
+  round: BracketRound
+  index: number
+  onOpen?: () => void
+}) {
+  const top = `${topFor(round, index)}px`
+  const rows = (
+    <>
       <SlotRow slot={away} />
       <SlotRow slot={home} />
-    </div>
+    </>
+  )
+  if (!onOpen) {
+    return (
+      <div className="bracket__game" style={{ top }}>
+        {rows}
+      </div>
+    )
+  }
+  return (
+    <button
+      type="button"
+      className="bracket__game bracket__game--open"
+      style={{ top }}
+      onClick={onOpen}
+      aria-label={`${away.masked ? 'TBD' : away.team.abbreviation} vs ${home.masked ? 'TBD' : home.team.abbreviation}`}
+    >
+      {rows}
+    </button>
   )
 }
 
@@ -162,6 +198,10 @@ function maskedByRound(
 
 export function PlayoffBracket({ bracket }: { bracket: Bracket }) {
   const rounds = ROUNDS
+  // The same stack the standings table pushes a team onto. Standings
+  // already mounts the panel that draws it, and that panel sanitizes
+  // whatever it is handed, so the raw game is what goes on the stack.
+  const { pushDetail } = useViewState()
   const games = useMemo(
     () => rounds.flatMap((round) => bracket[round]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -225,15 +265,28 @@ export function PlayoffBracket({ bracket }: { bracket: Bracket }) {
             <div className="bracket__round" key={round}>
               <div className="bracket__round-label">{ROUND_LABEL[round]}</div>
               <div className="bracket__round-body" style={{ height: `${4 * STEP - GAP}px` }}>
-                {bracket[round].map((game, index) => (
-                  <Matchup
-                    key={game.id}
-                    round={round}
-                    index={index}
-                    away={slotFor(game, 'away')}
-                    home={slotFor(game, 'home')}
-                  />
-                ))}
+                {bracket[round].map((game, index) => {
+                  const away = slotFor(game, 'away')
+                  const home = slotFor(game, 'home')
+                  // A masked slot is a team whose arrival here would say
+                  // who won a protected game. The card prints TBD in its
+                  // place — but the expanded game would print the real
+                  // name at the top of the screen, so a card holding one
+                  // does not open at all. A protected game of its own is
+                  // a different thing and still opens: that is the same
+                  // locked view every other screen gives it.
+                  const canOpen = !away.masked && !home.masked
+                  return (
+                    <Matchup
+                      key={game.id}
+                      round={round}
+                      index={index}
+                      away={away}
+                      home={home}
+                      onOpen={canOpen ? () => pushDetail({ kind: 'game', game: game.game }) : undefined}
+                    />
+                  )
+                })}
                 <Connectors
                   round={round}
                   count={bracket[round].length}
