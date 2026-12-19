@@ -64,6 +64,7 @@ const SEASON_SECTION_LABEL: Record<NonNullable<TeamStatLine['section']>, string>
   offense: 'Offense',
   defense: 'Defense',
   turnovers: 'Turnovers',
+  discipline: 'Penalties & Possession',
 }
 
 export function SeasonTeamComparison({

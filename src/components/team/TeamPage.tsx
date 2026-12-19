@@ -18,6 +18,7 @@ const SECTION_LABEL: Record<TeamProfileSection, string> = {
   offense: 'Offense',
   defense: 'Defense',
   turnovers: 'Turnovers',
+  discipline: 'Penalties & Possession',
 }
 
 function StatRows({ stats }: { stats: TeamProfileStat[] }) {

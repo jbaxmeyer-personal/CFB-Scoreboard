@@ -26,7 +26,7 @@ import type {
 } from '../types/espn'
 import { isScheduleMidnight, middayOnScheduleDay } from './timezone'
 import { playoffRoundFromNotes } from './playoffRound'
-import type { FieldSituation, Game, GameBoxScore, GamePlay, GameState, PlayerStatCategory, StatLeader, Team, TeamStatLine } from '../types/game'
+import type { FieldSituation, Game, GameBoxScore, GamePlay, GameState, PlayerStatCategory, StatLeader, Team, TeamProfileSection, TeamStatLine } from '../types/game'
 
 export const FBS_GROUP = 80
 
@@ -439,6 +439,7 @@ const BOX_SCORE_STAT_DEFS: BoxScoreStatDef[] = [
   { label: 'Passing Yards/Play', get: ({ stats }) => statByName(stats, 'yardsPerPass') },
   { label: 'Rushing Yards/Play', get: ({ stats }) => statByName(stats, 'yardsPerRushAttempt') },
   { label: '3rd Down %', get: ({ stats }) => statByName(stats, 'thirdDownEff') },
+  { label: 'First Downs', get: ({ stats }) => statByName(stats, 'firstDowns') },
   { label: 'Red Zone %', get: (ctx) => redZoneEfficiency(ctx.response, ctx.teamId, ctx.teamAbbreviation) },
   { label: 'Turnovers', invert: true, get: ({ stats }) => statByName(stats, 'turnovers') },
   // Both from one key, split — and split rather than passed through
@@ -1708,15 +1709,52 @@ function flattenStatCategories(categories: EspnTeamStatCategory[] | undefined): 
   return map
 }
 
-function statDisplay(map: Map<string, EspnTeamStatEntry>, name: string, perGame: boolean): string | undefined {
-  const stat = map.get(name)
-  if (!stat) return undefined
-  return (perGame ? stat.perGameDisplayValue : undefined) ?? stat.displayValue
+function statDisplay(map: Map<string, EspnTeamStatEntry>, name: string): string | undefined {
+  return map.get(name)?.displayValue
+}
+
+/**
+ * A season total divided by games played, to one decimal.
+ *
+ * For the rows ESPN publishes only as a total. This used to be a flag on
+ * `statDisplay` that preferred `perGameDisplayValue` and fell back to
+ * `displayValue` — which meant a stat ESPN sends no per-game value for
+ * printed its season total under a "Per Game" label and said nothing. In
+ * Iowa at Tennessee that read "First Downs Per Game 243 / 252", the whole
+ * season's worth, against rows beside it that really were per-game.
+ *
+ * Computed rather than read, because ESPN's own `firstDownsPerGame` is
+ * wrong: it comes back as 2025.00 for Iowa and 2100.00 for Tennessee —
+ * the real figure multiplied by a hundred — and ranks every team tied
+ * first. `firstDowns` and `gamesPlayed` are both in this payload and
+ * divide exactly.
+ */
+function perGameDisplay(map: Map<string, EspnTeamStatEntry>, name: string): string | undefined {
+  const total = map.get(name)?.value
+  const games = map.get('gamesPlayed')?.value
+  if (total === undefined || games === undefined || games <= 0) return undefined
+  return (total / games).toFixed(1)
+}
+
+/**
+ * A season total of seconds, as an average game's mm:ss.
+ *
+ * Time of possession is the one row that cannot be a decimal: 1837.5
+ * seconds a game means nothing, and 30:38 is the number people compare.
+ * The comparison bar parses mm:ss already, so this reads the same as the
+ * live game's own Time of Possession row.
+ */
+function perGameClock(map: Map<string, EspnTeamStatEntry>, name: string): string | undefined {
+  const total = map.get(name)?.value
+  const games = map.get('gamesPlayed')?.value
+  if (total === undefined || games === undefined || games <= 0) return undefined
+  const seconds = Math.round(total / games)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 interface SeasonStatDef {
   label: string
-  section: 'offense' | 'defense' | 'turnovers'
+  section: TeamProfileSection
   /** The ESPN stat this row reads, used to look up a national rank on the
    * team page. Optional so a derived row — one with no single underlying
    * stat, and so no rank — remains expressible. */
@@ -1729,15 +1767,24 @@ interface SeasonStatDef {
 
 const SEASON_STAT_DEFS: SeasonStatDef[] = [
   // Offense
-  { label: 'Points Per Game', section: 'offense', rankKey: 'totalPointsPerGame', get: (own) => statDisplay(own, 'totalPointsPerGame', false) },
+  { label: 'Points Per Game', section: 'offense', rankKey: 'totalPointsPerGame', get: (own) => statDisplay(own, 'totalPointsPerGame') },
   // "yardsPerGame" lives inside ESPN's passing category despite meaning
   // total offensive yards per game — confirmed against the real payload.
-  { label: 'Total Yards Per Game', section: 'offense', rankKey: 'yardsPerGame', get: (own) => statDisplay(own, 'yardsPerGame', false) },
-  { label: 'Passing Yards Per Game', section: 'offense', rankKey: 'passingYardsPerGame', get: (own) => statDisplay(own, 'passingYardsPerGame', false) },
-  { label: 'Rushing Yards Per Game', section: 'offense', rankKey: 'rushingYardsPerGame', get: (own) => statDisplay(own, 'rushingYardsPerGame', false) },
-  { label: 'First Downs Per Game', section: 'offense', rankKey: 'firstDowns', get: (own) => statDisplay(own, 'firstDowns', true) },
-  { label: 'Passing Yards Per Play', section: 'offense', rankKey: 'yardsPerPassAttempt', get: (own) => statDisplay(own, 'yardsPerPassAttempt', false) },
-  { label: 'Rushing Yards Per Play', section: 'offense', rankKey: 'yardsPerRushAttempt', get: (own) => statDisplay(own, 'yardsPerRushAttempt', false) },
+  { label: 'Total Yards Per Game', section: 'offense', rankKey: 'yardsPerGame', get: (own) => statDisplay(own, 'yardsPerGame') },
+  { label: 'Passing Yards Per Game', section: 'offense', rankKey: 'passingYardsPerGame', get: (own) => statDisplay(own, 'passingYardsPerGame') },
+  { label: 'Rushing Yards Per Game', section: 'offense', rankKey: 'rushingYardsPerGame', get: (own) => statDisplay(own, 'rushingYardsPerGame') },
+  // Per game is computed here; see perGameDisplay. The rank stays ESPN's
+  // rank for the season total, which is the only sound one they publish —
+  // teams have played 12 or 13 games, so it orders all but identically.
+  { label: 'First Downs Per Game', section: 'offense', rankKey: 'firstDowns', get: (own) => perGameDisplay(own, 'firstDowns') },
+  { label: 'Passing Yards Per Play', section: 'offense', rankKey: 'yardsPerPassAttempt', get: (own) => statDisplay(own, 'yardsPerPassAttempt') },
+  { label: 'Rushing Yards Per Play', section: 'offense', rankKey: 'yardsPerRushAttempt', get: (own) => statDisplay(own, 'yardsPerRushAttempt') },
+  // Sent as "69-159", the same converted-of-attempted pair the live game's
+  // own 3rd Down % row shows — and the form the comparison bar reads as a
+  // rate. The percentage ESPN also sends (`thirdDownConvPct`, "43.40")
+  // would be printed with a % sign, which the bar cannot parse at all, so
+  // the row would arrive with no bar under it.
+  { label: '3rd Down %', section: 'offense', rankKey: 'thirdDownConvPct', get: (own) => statDisplay(own, 'thirdDownEff') },
   // Defence is not in this response. It used to be read from
   // `results.opponent` — what opponents did against this team — which does
   // not exist: the real payload carries `results.stats` and nothing else,
@@ -1747,8 +1794,20 @@ const SEASON_STAT_DEFS: SeasonStatDef[] = [
   // now; see seasonDefenseRows. Nothing defensive belongs in this list.
   // Turnovers — giving the ball away is bad (fewer is better), taking it
   // away is good (more is better), so only Turnovers inverts.
-  { label: 'Turnovers', section: 'turnovers', invert: true, rankKey: 'totalGiveaways', get: (own) => statDisplay(own, 'totalGiveaways', false) },
-  { label: 'Takeaways', section: 'turnovers', rankKey: 'totalTakeaways', get: (own) => statDisplay(own, 'totalTakeaways', false) },
+  { label: 'Turnovers', section: 'turnovers', invert: true, rankKey: 'totalGiveaways', get: (own) => statDisplay(own, 'totalGiveaways') },
+  { label: 'Takeaways', section: 'turnovers', rankKey: 'totalTakeaways', get: (own) => statDisplay(own, 'totalTakeaways') },
+  // The rows the live game has and this did not. All three are totals in
+  // the feed, so they are divided by games played for a block whose every
+  // other number is per game.
+  //
+  // Red Zone %, the one other row the live game shows, is not here and
+  // cannot be: ESPN's four season red-zone fields (redzoneScoringPct,
+  // redzoneEfficiencyPct, redzoneTouchdownPct, redzoneFieldGoalPct) all
+  // come back as 0.00 for every team checked. A row of zeroes is worse
+  // than no row.
+  { label: 'Penalties Per Game', section: 'discipline', invert: true, rankKey: 'totalPenalties', get: (own) => perGameDisplay(own, 'totalPenalties') },
+  { label: 'Penalty Yards Per Game', section: 'discipline', invert: true, rankKey: 'totalPenaltyYards', get: (own) => perGameDisplay(own, 'totalPenaltyYards') },
+  { label: 'Time of Possession Per Game', section: 'discipline', get: (own) => perGameClock(own, 'possessionTimeSeconds') },
 ]
 
 /** The response echoes back which season it actually served under
@@ -2094,7 +2153,7 @@ export function normalizeTeamSchedule(response: EspnTeamScheduleResponse | undef
 export interface TeamProfileStat {
   label: string
   value: string
-  section: 'offense' | 'defense' | 'turnovers'
+  section: TeamProfileSection
   rank?: string
 }
 
