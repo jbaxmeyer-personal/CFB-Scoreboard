@@ -297,6 +297,117 @@ check('and nothing is marked as having won', everySlot.filter((s) => s.won).leng
 check('no first-round winner is named onward',
   all.games[1].map((g) => g.slots[0].team), ['TBD', 'TBD', 'TBD', 'TBD'])
 check('the bye teams are still shown', all.games[1].map((g) => g.slots[1].team), ['UGA', 'WAKE', 'UTAH', 'ND'])
+
+// --- Tapping a card opens the game ---------------------------------------
+/**
+ * Every card in the bracket is a way into that game, the same expanded
+ * view the Slate and Scoreboard open — except where opening one would say
+ * something the bracket itself is withholding.
+ */
+const openCards = async () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.bracket__game')].map((g) => ({
+      tag: g.tagName,
+      teams: [...g.querySelectorAll('.bracket__team')].map((t) => t.textContent.trim()).join(' v '),
+    })),
+  )
+const panel = () =>
+  page.evaluate(() => {
+    const p = document.querySelector('.game-detail-panel')
+    if (!p) return null
+    return {
+      teams: [...p.querySelectorAll('.expanded-game__name > span:first-child')].map((n) => n.textContent.trim()),
+      scores: [...p.querySelectorAll('.expanded-game__led')].map((n) => n.textContent.trim()),
+      back: p.querySelector('.game-detail-panel__back') !== null,
+    }
+  })
+
+await page.evaluate(() =>
+  localStorage.setItem('slate.settings.v1', JSON.stringify({
+    spoilers: { globalEnabled: false, protectedGameIds: [], protectedTeamIds: [] },
+  })),
+)
+await page.reload({ waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(500)
+await page.click('.tab-bar__item:has-text("Standings")')
+await page.waitForSelector('.bracket')
+await page.waitForTimeout(800)
+
+const cards = await openCards()
+console.log('   cards:', JSON.stringify(cards.map((c) => `${c.tag} ${c.teams}`)))
+check('with nothing hidden, every card is a button', cards.filter((c) => c.tag !== 'BUTTON').length, 0)
+check('and there is one per game', cards.length, 11)
+
+// A played first-round game: the expanded view, with its result.
+await page.click('.bracket__round:nth-child(1) .bracket__game:nth-of-type(2)')
+await page.waitForSelector('.game-detail-panel')
+await page.waitForTimeout(600)
+const played = await panel()
+console.log('   opened:', JSON.stringify(played))
+check('tapping a card opens that game', played.teams, ['BOIS', 'TEX'])
+check('with its score', played.scores, ['10', '45'])
+check('and a way back', played.back, true)
+
+await page.click('.game-detail-panel__back')
+await page.waitForTimeout(500)
+check('back returns to the bracket', await page.evaluate(() => document.querySelector('.game-detail-panel') === null), true)
+check('which is still there', await page.evaluate(() => document.querySelectorAll('.bracket__game').length), 11)
+
+// A game still to come opens too — it is where the kickoff and the
+// network live.
+await page.click('.bracket__round:nth-child(2) .bracket__game:nth-of-type(1)')
+await page.waitForSelector('.game-detail-panel')
+await page.waitForTimeout(600)
+const upcoming = await panel()
+console.log('   upcoming:', JSON.stringify(upcoming))
+check('an unplayed game opens as well', upcoming.teams, ['BYU', 'UGA'])
+await page.click('.game-detail-panel__back')
+await page.waitForTimeout(400)
+
+// --- and does not open where that would give the result away ------------
+/**
+ * BYU is protected and won their first-round game, so the quarterfinal
+ * card prints TBD rather than their name. The card itself must not open:
+ * the expanded game would print "BYU" across the top, which is the very
+ * thing the TBD is there to withhold. Their own first-round game still
+ * opens — that is the ordinary locked view, with the matchup shown and
+ * the score withheld.
+ */
+await page.evaluate(() =>
+  localStorage.setItem('slate.settings.v1', JSON.stringify({
+    spoilers: { globalEnabled: false, protectedGameIds: [], protectedTeamIds: ['252'] },
+  })),
+)
+await page.reload({ waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(500)
+await page.click('.tab-bar__item:has-text("Standings")')
+await page.waitForSelector('.bracket')
+await page.waitForTimeout(800)
+
+const guardedCards = await openCards()
+console.log('   guarded cards:', JSON.stringify(guardedCards.map((c) => `${c.tag} ${c.teams}`)))
+const masked = guardedCards.filter((c) => c.teams.includes('TBD') && c.teams !== 'TBD v TBD')
+check('the card hiding a winner is not a button', masked.map((c) => c.tag), ['DIV'])
+check('and it is the quarterfinal BYU reached', masked.map((c) => c.teams), ['TBD v UGA'])
+check('every other card still opens', guardedCards.filter((c) => c.tag === 'BUTTON').length, 10)
+
+// Clicking it does nothing at all.
+await page.click('.bracket__round:nth-child(2) .bracket__game:nth-of-type(1)')
+await page.waitForTimeout(600)
+check('tapping it opens nothing', await page.evaluate(() => document.querySelector('.game-detail-panel') === null), true)
+
+// The protected game itself opens, locked.
+await page.click('.bracket__round:nth-child(1) .bracket__game:nth-of-type(1)')
+await page.waitForSelector('.game-detail-panel')
+await page.waitForTimeout(600)
+const locked = await panel()
+console.log('   locked:', JSON.stringify(locked))
+check('a protected game still opens', locked.teams, ['IU', 'BYU'])
+// IU 28, BYU 31 in the fixture. The locked view shows neither.
+check('with no score in it', locked.scores.filter((v) => /\d/.test(v)), [])
+await page.click('.game-detail-panel__back')
+await page.waitForTimeout(400)
+
 if (errs.length) { fails += 1; console.log('PAGE ERRORS:', errs) }
 await browser.close()
 console.log(fails === 0 ? 'ALL PASS' : `${fails} FAILURES`)
