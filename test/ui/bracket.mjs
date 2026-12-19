@@ -27,20 +27,32 @@ const team = (abbr) => ({
 })
 const final = { type: { id: '3', name: 'STATUS_FINAL', state: 'post', completed: true, description: 'Final', detail: 'Final', shortDetail: 'Final' } }
 const scheduled = { type: { id: '1', name: 'STATUS_SCHEDULED', state: 'pre', completed: false, description: 'Scheduled', detail: 'Sat', shortDetail: 'Sat' } }
+const live = { type: { id: '2', name: 'STATUS_IN_PROGRESS', state: 'in', completed: false, description: 'In Progress', detail: 'Q2 8:14', shortDetail: 'Q2 8:14' } }
 
 /** `curatedRank.current` is the seed; 99 is ESPN's "nobody yet". */
-const game = (id, headline, home, away, homeSeed, awaySeed, date, hs, as) => ({
-  id, date, name: 'x', shortName: `${away} @ ${home}`, status: hs === undefined ? scheduled : final,
-  competitions: [{
-    id, date, status: hs === undefined ? scheduled : final,
-    notes: [{ type: 'event', headline }],
-    venue: { fullName: 'Stadium' }, broadcasts: [{ names: ['ESPN'] }],
-    competitors: [
-      { id: `${id}h`, homeAway: 'home', team: team(home), curatedRank: { current: homeSeed }, ...(hs === undefined ? {} : { score: String(hs) }) },
-      { id: `${id}a`, homeAway: 'away', team: team(away), curatedRank: { current: awaySeed }, ...(as === undefined ? {} : { score: String(as) }) },
-    ],
-  }],
-})
+/**
+ * `curatedRank.current` is the seed; 99 is ESPN's "nobody yet".
+ *
+ * Both competitors always carry a score, because the real feed does: a
+ * game that has not kicked off comes back as "0" against "0", not as a
+ * game with no score. Checked against the live postseason scoreboard,
+ * where every `pre` game reads 0 and so did the one that was `in`.
+ */
+const game = (id, headline, home, away, homeSeed, awaySeed, date, hs, as, status) => {
+  const st = status ?? (hs === undefined ? scheduled : final)
+  return {
+    id, date, name: 'x', shortName: `${away} @ ${home}`, status: st,
+    competitions: [{
+      id, date, status: st,
+      notes: [{ type: 'event', headline }],
+      venue: { fullName: 'Stadium' }, broadcasts: [{ names: ['ESPN'] }],
+      competitors: [
+        { id: `${id}h`, homeAway: 'home', team: team(home), curatedRank: { current: homeSeed }, score: String(hs ?? 0) },
+        { id: `${id}a`, homeAway: 'away', team: team(away), curatedRank: { current: awaySeed }, score: String(as ?? 0) },
+      ],
+    }],
+  }
+}
 
 const FIRST = 'College Football Playoff First Round Game'
 const QUARTER = (bowl) => `College Football Playoff Quarterfinal at the ${bowl}`
@@ -61,7 +73,7 @@ const postseason = {
     game('f4', FIRST, 'TENN', 'IOWA', 6, 11, `${iso(-3)}T21:00Z`, 17, 20),
     game('q1', QUARTER('Chick-fil-A Peach Bowl'), 'UGA', 'BYU', 1, 8, `${iso(10)}T17:00Z`),
     game('q2', QUARTER('Rose Bowl Presented by Prudential'), 'WAKE', 'TEX', 4, 5, `${iso(11)}T17:00Z`),
-    game('q3', QUARTER('Vrbo Fiesta Bowl'), 'UTAH', 'TTU', 2, 10, `${iso(9)}T17:00Z`),
+    game('q3', QUARTER('Vrbo Fiesta Bowl'), 'UTAH', 'TTU', 2, 10, `${iso(0)}T17:00Z`, 7, 3, live),
     game('q4', QUARTER('Goodyear Cotton Bowl Classic'), 'ND', 'IOWA', 3, 11, `${iso(10)}T21:00Z`),
     game('s1', SEMI('Capital One Orange Bowl'), 'TBD', 'TBD', 99, 99, `${iso(24)}T19:00Z`),
     game('s2', SEMI('Allstate Sugar Bowl'), 'TBD', 'TBD', 99, 99, `${iso(25)}T19:00Z`),
@@ -226,6 +238,27 @@ check('and the same weight', b.team.weight, '600')
 const byu = b.games[0][0]
 console.log('   BYU/IU:', JSON.stringify(byu.slots))
 check('a played game shows its score', byu.slots.map((s) => s.score), ['28', '31'])
+
+// --- A game that has not kicked off has no score -------------------------
+/**
+ * ESPN sends "0" against "0" for every game still to come, so the bracket
+ * printed a real zero on eight cards at once and there was no telling
+ * which game was being played. A card shows a number only once its game
+ * has started.
+ */
+const scores = b.games.map((col) => col.map((g) => g.slots.map((s) => s.score)))
+console.log('   scores by round:', JSON.stringify(scores))
+check('the three scheduled quarterfinals are blank',
+  [scores[1][0], scores[1][1], scores[1][3]], [['', ''], ['', ''], ['', '']])
+check('and so are the semifinals and the final',
+  [...scores[2], ...scores[3]], [['', ''], ['', ''], ['', '']])
+// The one in progress keeps its score — that is how a live game is told
+// apart from one still to come.
+check('the game being played shows its score', scores[1][2], ['3', '7'])
+check('and is not marked as won by anyone', b.games[1][2].slots.map((s) => s.won), [false, false])
+// A finished game still shows both, with the winner marked.
+check('a finished game keeps its score and its winner',
+  [scores[0][0], b.games[0][0].slots.map((s) => s.won)], [['28', '31'], [false, true]])
 check('and the winner is marked', byu.slots.map((s) => s.won), [false, true])
 
 // --- Above the Top 25 -----------------------------------------------------
