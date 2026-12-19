@@ -28,7 +28,7 @@ export interface StatLeader {
 
 /** Which block of a team's season profile a stat belongs to. Shared by the
  * matchup comparison and the team page so the two can't drift apart. */
-export type TeamProfileSection = 'offense' | 'defense' | 'turnovers'
+export type TeamProfileSection = 'offense' | 'defense' | 'turnovers' | 'discipline'
 
 export interface TeamStatLine {
   label: string

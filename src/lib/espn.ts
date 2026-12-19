@@ -26,7 +26,7 @@ import type {
 } from '../types/espn'
 import { isScheduleMidnight, middayOnScheduleDay } from './timezone'
 import { playoffRoundFromNotes } from './playoffRound'
-import type { FieldSituation, Game, GameBoxScore, GamePlay, GameState, PlayerStatCategory, StatLeader, Team, TeamStatLine } from '../types/game'
+import type { FieldSituation, Game, GameBoxScore, GamePlay, GameState, PlayerStatCategory, StatLeader, Team, TeamProfileSection, TeamStatLine } from '../types/game'
 
 export const FBS_GROUP = 80
 
@@ -439,6 +439,7 @@ const BOX_SCORE_STAT_DEFS: BoxScoreStatDef[] = [
   { label: 'Passing Yards/Play', get: ({ stats }) => statByName(stats, 'yardsPerPass') },
   { label: 'Rushing Yards/Play', get: ({ stats }) => statByName(stats, 'yardsPerRushAttempt') },
   { label: '3rd Down %', get: ({ stats }) => statByName(stats, 'thirdDownEff') },
+  { label: 'First Downs', get: ({ stats }) => statByName(stats, 'firstDowns') },
   { label: 'Red Zone %', get: (ctx) => redZoneEfficiency(ctx.response, ctx.teamId, ctx.teamAbbreviation) },
   { label: 'Turnovers', invert: true, get: ({ stats }) => statByName(stats, 'turnovers') },
   // Both from one key, split — and split rather than passed through
@@ -1735,9 +1736,25 @@ function perGameDisplay(map: Map<string, EspnTeamStatEntry>, name: string): stri
   return (total / games).toFixed(1)
 }
 
+/**
+ * A season total of seconds, as an average game's mm:ss.
+ *
+ * Time of possession is the one row that cannot be a decimal: 1837.5
+ * seconds a game means nothing, and 30:38 is the number people compare.
+ * The comparison bar parses mm:ss already, so this reads the same as the
+ * live game's own Time of Possession row.
+ */
+function perGameClock(map: Map<string, EspnTeamStatEntry>, name: string): string | undefined {
+  const total = map.get(name)?.value
+  const games = map.get('gamesPlayed')?.value
+  if (total === undefined || games === undefined || games <= 0) return undefined
+  const seconds = Math.round(total / games)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 interface SeasonStatDef {
   label: string
-  section: 'offense' | 'defense' | 'turnovers'
+  section: TeamProfileSection
   /** The ESPN stat this row reads, used to look up a national rank on the
    * team page. Optional so a derived row — one with no single underlying
    * stat, and so no rank — remains expressible. */
@@ -1762,6 +1779,12 @@ const SEASON_STAT_DEFS: SeasonStatDef[] = [
   { label: 'First Downs Per Game', section: 'offense', rankKey: 'firstDowns', get: (own) => perGameDisplay(own, 'firstDowns') },
   { label: 'Passing Yards Per Play', section: 'offense', rankKey: 'yardsPerPassAttempt', get: (own) => statDisplay(own, 'yardsPerPassAttempt') },
   { label: 'Rushing Yards Per Play', section: 'offense', rankKey: 'yardsPerRushAttempt', get: (own) => statDisplay(own, 'yardsPerRushAttempt') },
+  // Sent as "69-159", the same converted-of-attempted pair the live game's
+  // own 3rd Down % row shows — and the form the comparison bar reads as a
+  // rate. The percentage ESPN also sends (`thirdDownConvPct`, "43.40")
+  // would be printed with a % sign, which the bar cannot parse at all, so
+  // the row would arrive with no bar under it.
+  { label: '3rd Down %', section: 'offense', rankKey: 'thirdDownConvPct', get: (own) => statDisplay(own, 'thirdDownEff') },
   // Defence is not in this response. It used to be read from
   // `results.opponent` — what opponents did against this team — which does
   // not exist: the real payload carries `results.stats` and nothing else,
@@ -1773,6 +1796,18 @@ const SEASON_STAT_DEFS: SeasonStatDef[] = [
   // away is good (more is better), so only Turnovers inverts.
   { label: 'Turnovers', section: 'turnovers', invert: true, rankKey: 'totalGiveaways', get: (own) => statDisplay(own, 'totalGiveaways') },
   { label: 'Takeaways', section: 'turnovers', rankKey: 'totalTakeaways', get: (own) => statDisplay(own, 'totalTakeaways') },
+  // The rows the live game has and this did not. All three are totals in
+  // the feed, so they are divided by games played for a block whose every
+  // other number is per game.
+  //
+  // Red Zone %, the one other row the live game shows, is not here and
+  // cannot be: ESPN's four season red-zone fields (redzoneScoringPct,
+  // redzoneEfficiencyPct, redzoneTouchdownPct, redzoneFieldGoalPct) all
+  // come back as 0.00 for every team checked. A row of zeroes is worse
+  // than no row.
+  { label: 'Penalties Per Game', section: 'discipline', invert: true, rankKey: 'totalPenalties', get: (own) => perGameDisplay(own, 'totalPenalties') },
+  { label: 'Penalty Yards Per Game', section: 'discipline', invert: true, rankKey: 'totalPenaltyYards', get: (own) => perGameDisplay(own, 'totalPenaltyYards') },
+  { label: 'Time of Possession Per Game', section: 'discipline', get: (own) => perGameClock(own, 'possessionTimeSeconds') },
 ]
 
 /** The response echoes back which season it actually served under
@@ -2118,7 +2153,7 @@ export function normalizeTeamSchedule(response: EspnTeamScheduleResponse | undef
 export interface TeamProfileStat {
   label: string
   value: string
-  section: 'offense' | 'defense' | 'turnovers'
+  section: TeamProfileSection
   rank?: string
 }
 
