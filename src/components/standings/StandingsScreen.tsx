@@ -12,6 +12,7 @@ import { PlayoffBracket } from './PlayoffBracket'
 import { useSettings } from '../../context/SettingsContext'
 import { useViewState } from '../../context/ViewStateContext'
 import { TeamDetailPanel } from '../shared/TeamDetailPanel'
+import { ShareButton } from '../shared/ShareButton'
 import { seasonYearFromDate } from '../../lib/espn'
 import { POWER_CONFERENCE_IDS, readSelectedConferences, writeSelectedConferences } from '../../lib/standingsPrefs'
 import type { StandingsRow, ConferenceStandings } from '../../lib/standings'
@@ -267,12 +268,17 @@ export function StandingsScreen() {
     <div className="standings">
       <div className="standings__bar">
         <h2 className="standings__title">Standings</h2>
-        {hidesAnything && (
-          <button type="button" className="standings__reveal" onClick={() => setRevealed(true)}>
-            <LockIcon size={12} />
-            Show records
-          </button>
-        )}
+        {/* One group, because the bar is space-between: a third child on
+            its own would strand the reveal button in the middle. */}
+        <div className="standings__bar-actions">
+          {hidesAnything && (
+            <button type="button" className="standings__reveal" onClick={() => setRevealed(true)}>
+              <LockIcon size={12} />
+              Show records
+            </button>
+          )}
+          <ShareButton />
+        </div>
       </div>
 
       <div className="standings__controls">

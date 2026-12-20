@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import './AppHeader.css'
 import { useSettings } from '../../context/SettingsContext'
 import { delayBadge } from '../../lib/broadcastDelay'
+import { ShareButton } from './ShareButton'
 
 interface AppHeaderProps {
   /** The screen's own name, shown beside the wordmark. Omitted on the Slate
@@ -47,6 +48,9 @@ export function AppHeader({ section, children, note, showDelayBadge }: AppHeader
         )}
         {section && <span className="app-header__section">{section}</span>}
         {note && <span className="app-header__note">{note}</span>}
+        {/* Last in the row, so it is in the same corner on every screen
+            whether that screen has a section name, a note or neither. */}
+        <ShareButton />
       </div>
       {children}
     </header>
