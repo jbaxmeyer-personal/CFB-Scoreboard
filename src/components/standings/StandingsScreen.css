@@ -12,6 +12,12 @@
   padding: 2px 0 10px;
 }
 
+.standings__bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .standings__title {
   margin: 0;
   font-family: var(--font-display);

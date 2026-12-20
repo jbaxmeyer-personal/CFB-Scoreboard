@@ -1,0 +1,40 @@
+/* Used in the app header on most screens and in the Standings bar, which
+   builds its own, so nothing here is named after either. */
+.share-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.share-button:active {
+  background: var(--bg-raised, rgba(255, 255, 255, 0.06));
+}
+
+/* The tick reads as confirmation on its own, so it gets the win colour
+   the rest of the app uses for a good outcome. */
+.share-button--copied {
+  color: var(--accent-win);
+  border-color: var(--accent-win);
+}
+
+.share-button--failed {
+  color: var(--text-secondary);
+}
+
+/* Empty while idle, so the button is a bare glyph until it has something
+   to say and nothing shifts under it. */
+.share-button__text:empty {
+  display: none;
+}

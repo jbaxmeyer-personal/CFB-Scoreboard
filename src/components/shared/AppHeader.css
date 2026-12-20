@@ -64,3 +64,20 @@
   line-height: 1.25;
   text-align: right;
 }
+
+/* Always the last thing on the row, in the same corner on every screen.
+   `margin-left` only when nothing before it has already pushed right —
+   the section name and the note both claim `auto` themselves, and two
+   auto margins would split the gap between them instead of parking this
+   at the edge. */
+.app-header__row .share-button {
+  margin-left: auto;
+  align-self: center;
+}
+
+/* A section name or a note sits immediately before it and has already
+   taken the free space, so the button only needs the gap. */
+.app-header__section + .share-button,
+.app-header__note + .share-button {
+  margin-left: 0;
+}
